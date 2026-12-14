@@ -15,4 +15,12 @@ cd ServerSetup
 chmod 700 setup.sh 
 ./setup.sh && exit
 ```
+To test with docker with minimal app use docker official awsome compose
+
+```bash
+git clone --depth 1 --filter=blob:none --sparse https://github.com/docker/awesome-compose.git
+cd awesome-compose
+git sparse-checkout set nginx-golang
+cd nginx-golang
+```
 
