@@ -10,9 +10,9 @@ This is the shell script for setup server
 ## How to run it
 
 ```bash
-    git clone https://github.com/IanChenTTT/ServerSetup.git
-    cd ServerSetup
-    chmod 700 setup.sh 
-    ./setup.sh
+git clone https://github.com/IanChenTTT/ServerSetup.git
+cd ServerSetup
+chmod 700 setup.sh 
+./setup.sh
 ```
 
