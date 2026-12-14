@@ -67,11 +67,10 @@ as_user() (
 )
 
 as_user dockerd-rootless-setuptool.sh install
+setcap cap_net_bind_service=ep $(which rootlesskit) # expose privileged port
 as_user systemctl --user enable --now docker.service
 as_user systemctl --user is-active docker.service
 
-setcap cap_net_bind_service=ep $(which rootlesskit) # expose privileged port
-as_user systemctl --user restart docker.service
 
 
 # --- SSH lockdown (last) ---
