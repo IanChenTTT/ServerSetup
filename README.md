@@ -13,6 +13,6 @@ This is the shell script for setup server
 git clone https://github.com/IanChenTTT/ServerSetup.git
 cd ServerSetup
 chmod 700 setup.sh 
-./setup.sh
+./setup.sh && exit
 ```
 
