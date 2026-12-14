@@ -3,7 +3,8 @@
 set -euo pipefail
 
 USERNAME="user1"   # Change this
-CONF=/etc/ssh/sshd_config.d/00-hardening.conf
+SSH_CONF=/etc/ssh/sshd_config.d/00-hardening.conf
+FAIL2BAN_CONF=/etc/fail2ban/jail.local
 
 [ "$EUID" -eq 0 ] || { echo "Run as root" >&2; exit 1; }
 [ -s /root/.ssh/authorized_keys ] || { echo "Root has no SSH key" >&2; exit 1; }
@@ -20,9 +21,14 @@ install -m 600 -o "$USERNAME" -g "$GROUP" /root/.ssh/authorized_keys "/home/$USE
 
 # --- Firewall (OpenSSH means port 22) ---
 apt update
-apt install -y ufw ca-certificates curl
-ufw allow OpenSSH
-ufw --force enable
+apt install -y ca-certificates curl fail2ban
+
+# Comment out as you are using service provider firewall 
+# ufw allow OpenSSH
+# ufw --force enable
+cp ./jail.conf "$FAIL2BAN_CONF"
+fail2ban-client -t
+systemctl restart fail2ban
 
 # --- Docker repository ---
 install -m 0755 -d /etc/apt/keyrings
@@ -65,18 +71,14 @@ as_user systemctl --user enable --now docker.service
 as_user systemctl --user is-active docker.service
 
 # --- SSH lockdown (last) ---
-cat > "$CONF" <<EOF
-PermitRootLogin no
-PasswordAuthentication no
-PubkeyAuthentication yes
-AllowUsers $USERNAME
-EOF
+echo "AllowUsers $USERNAME" >> ./sshd.conf 
+cp ./sshd.conf "SSH_CONF"
 
 if sshd -t; then
     systemctl reload ssh
 else
-    rm "$CONF"
-    echo "Bad config, removed $CONF" >&2
+    rm "$SSH_CONF"
+    echo "Bad config, removed $SSH_CONF" >&2
     exit 1
 fi
 
