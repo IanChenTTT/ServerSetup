@@ -7,4 +7,3 @@ This is the shell script for setup server
 3. firewall
 4. docker // include rootless
 
-# ServerSetup
