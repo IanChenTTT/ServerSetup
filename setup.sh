@@ -1,0 +1,78 @@
+#!/bin/bash
+# Save as: initial-setup.sh   (run as root: bash initial-setup.sh)
+set -euo pipefail
+
+USERNAME="user1"   # Change this
+CONF=/etc/ssh/sshd_config.d/00-hardening.conf
+
+[ "$EUID" -eq 0 ] || { echo "Run as root" >&2; exit 1; }
+[ -s /root/.ssh/authorized_keys ] || { echo "Root has no SSH key" >&2; exit 1; }
+
+# --- User ---
+id "$USERNAME" &>/dev/null || adduser --disabled-password --gecos "" "$USERNAME"
+usermod -aG sudo "$USERNAME"
+[ "$(passwd -S "$USERNAME" | cut -d' ' -f2)" = "P" ] || passwd "$USERNAME"
+
+# --- SSH key ---
+GROUP="$(id -gn "$USERNAME")"
+install -d -m 700 -o "$USERNAME" -g "$GROUP" "/home/$USERNAME/.ssh"
+install -m 600 -o "$USERNAME" -g "$GROUP" /root/.ssh/authorized_keys "/home/$USERNAME/.ssh/authorized_keys"
+
+# --- Firewall (OpenSSH means port 22) ---
+apt update
+apt install -y ufw ca-certificates curl
+ufw allow OpenSSH
+ufw --force enable
+
+# --- Docker repository ---
+install -m 0755 -d /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+chmod a+r /etc/apt/keyrings/docker.asc
+
+tee /etc/apt/sources.list.d/docker.sources <<EOF
+Types: deb
+URIs: https://download.docker.com/linux/ubuntu
+Suites: $(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}")
+Components: stable
+Architectures: $(dpkg --print-architecture)
+Signed-By: /etc/apt/keyrings/docker.asc
+EOF
+
+apt update
+apt install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin \
+    docker-compose-plugin docker-ce-rootless-extras uidmap dbus-user-session
+
+# --- Rootless Docker ---
+systemctl disable --now docker.service docker.socket
+rm -f /var/run/docker.sock
+
+USER_ID="$(id -u "$USERNAME")"
+loginctl enable-linger "$USERNAME"      # keeps Docker running after logout
+systemctl start "user@$USER_ID.service"
+
+(
+    cd "/home/$USERNAME"
+    runuser -u "$USERNAME" -- env \
+        HOME="/home/$USERNAME" \
+        XDG_RUNTIME_DIR="/run/user/$USER_ID" \
+        DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$USER_ID/bus" \
+        dockerd-rootless-setuptool.sh install
+)
+
+# --- SSH lockdown (last) ---
+cat > "$CONF" <<EOF
+PermitRootLogin no
+PasswordAuthentication no
+PubkeyAuthentication yes
+AllowUsers $USERNAME
+EOF
+
+if sshd -t; then
+    systemctl reload ssh
+else
+    rm "$CONF"
+    echo "Bad config, removed $CONF" >&2
+    exit 1
+fi
+
+echo "Setup complete! User: $USERNAME"
