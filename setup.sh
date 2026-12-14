@@ -47,17 +47,22 @@ systemctl disable --now docker.service docker.socket
 rm -f /var/run/docker.sock
 
 USER_ID="$(id -u "$USERNAME")"
-loginctl enable-linger "$USERNAME"      # keeps Docker running after logout
-systemctl start "user@$USER_ID.service"
+loginctl enable-linger "$USERNAME"        # keeps Docker running after logout
+systemctl restart "user@$USER_ID.service" # restart, so it picks up new packages
 
-(
+# Run a command as the new user, inside their systemd session
+as_user() (
     cd "/home/$USERNAME"
     runuser -u "$USERNAME" -- env \
         HOME="/home/$USERNAME" \
         XDG_RUNTIME_DIR="/run/user/$USER_ID" \
         DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$USER_ID/bus" \
-        dockerd-rootless-setuptool.sh install
+        "$@"
 )
+
+as_user dockerd-rootless-setuptool.sh install
+as_user systemctl --user enable --now docker.service
+as_user systemctl --user is-active docker.service
 
 # --- SSH lockdown (last) ---
 cat > "$CONF" <<EOF
